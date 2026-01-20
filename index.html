@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Interaktywna Mapa Punktów Wolontariatu – Polska</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background-color: #fff;
+}
+
+#map {
+  width: 80%;
+  height: 600px;
+  margin: 20px auto;
+  border: 2px solid #ccc;
+  border-radius: 10px;
+}
+
+#search {
+  margin: 10px;
+  padding: 6px;
+  width: 320px;
+}
+
+#results {
+  list-style: none;
+  padding: 0;
+  max-width: 320px;
+  margin: 0 auto;
+}
+
+.result-item {
+  cursor: pointer;
+  padding: 6px;
+  background-color: #f8f9fa;
+  border-bottom: 1px solid #ddd;
+}
+
+.result-item:hover {
+  background-color: #e9ecef;
+}
+
+.leaflet-popup-content-wrapper {
+  max-width: 500px;     /* szerokość popupa */
+}
+
+.leaflet-popup-content {
+  width: 480px;         /* realna szerokość treści */
+  white-space: normal; /* zawijanie tekstu */
+  line-height: 1.5;
+}
+
+.leaflet-popup-tip {
+  background: white;
+}
+h1 {
+  letter-spacing: 0.3px;
+}
+h2 {
+  letter-spacing: 0.3px;
+}
+h3 {
+  letter-spacing: 0.3px;
+}
+#logo {
+  position: fixed;
+  bottom: 15px;   /* ⬅ DÓŁ */
+  right: 15px;    /* ⬅ PRAWO */
+  height: 100px;
+  z-index: 1000;
+  background: white;
+  padding: 8px;
+  border-radius: 10px;
+}
+/* ===== LOGOWANIE – WYŚRODKOWANE ===== */
+#loginBox {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  width: 380px;
+  padding: 30px;
+
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+
+  text-align: center;
+}
+
+#loginBox h2 {
+  margin-bottom: 10px;
+  font-size: 24px;
+}
+
+#loginBox p {
+  margin-bottom: 20px;
+  color: #555;
+}
+
+#loginBox input {
+  width: 100%;
+  padding: 14px;
+  font-size: 16px;
+
+  box-sizing: border-box;   
+
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  outline: none;
+  text-align: center;
+}
+
+#loginBox input:focus {
+  border-color: #007bff;
+}
+
+#loginBox button {
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px;
+
+  font-size: 16px;
+  font-weight: bold;
+
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+
+  background: #007bff;
+  color: white;
+}
+
+#loginBox button:hover {
+  background: #0056b3;
+}
+
+#loginError {
+  margin-top: 12px;
+  color: red;
+  font-size: 14px;
+}
+</style>
+</head>
+
+<body>
+
+<!-- ===== LOGIN (JEDYNE CO WIDAĆ NA START) ===== -->
+<div id="loginBox" style="
+  max-width:360px;
+  margin:120px auto;
+  padding:20px;
+  border:1px solid #ccc;
+  border-radius:12px;
+  background:#f9f9f9;
+">
+  <h2>Zaloguj się</h2>
+  <p>Podaj zaufany adres e-mail:</p>
+
+  <input
+    type="email"
+    id="emailInput"
+    placeholder="email@example.com"
+    style="width:100%; padding:8px;"
+  >
+
+  <button
+    onclick="checkEmail()"
+    style="margin-top:12px; padding:8px 16px;"
+  >
+    Wejdź
+  </button>
+
+  <p id="loginError" style="color:red; margin-top:10px;"></p>
+</div>
+
+<!-- ===== CAŁA RESZTA STRONY (UKRYTA) ===== -->
+<div id="app" style="display:none;">
+
+  <img src="https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ63v3TeKiwAx0aeOIjpXYgVVsnKDyV8bD1tA&s" id="logo">
+
+  <h1>Projekt Rady Młodzieżowej przy Parlamentarnym Zespole ds. Młodzieży</h1>
+  <h2>Interaktywna Mapa Wizytówek Radnych</h2>
+
+  <input
+    type="text"
+    id="search"
+    placeholder="Szukaj: nazwa, miasto lub województwo"
+    oninput="searchPoints()"
+    autocomplete="off"
+  />
+
+  <ul id="results"></ul>
+
+  <div id="map"></div>
+
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+// ================= LOGOWANIE =================
+const allowedEmails = [
+  "kamilawnuk64@icloud.com",
+  "jakub.flisek@mswm.pl"
+];
+
+function checkEmail() {
+  const email = document.getElementById("emailInput").value.toLowerCase();
+  const error = document.getElementById("loginError");
+
+  if (allowedEmails.includes(email)) {
+    document.getElementById("loginBox").style.display = "none";
+    document.getElementById("app").style.display = "block";
+
+    setTimeout(() => {
+      map.invalidateSize();
+      map.setView([52.1, 19.4], 6);
+    }, 300);
+  } else {
+    error.textContent = "Brak dostępu";
+  }
+}
+// ================= MAPA =================
+const map = L.map('map', {
+  center: [52.1, 19.4],
+  zoom: 6,
+  maxBounds: [[49, 14], [55.5, 24.5]],
+  maxBoundsViscosity: 1.0
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap'
+}).addTo(map);
+
+// ================= WOJEWÓDZTWA =================
+fetch('https://raw.githubusercontent.com/ppatrzyk/polska-geojson/master/wojewodztwa/wojewodztwa-medium.geojson')
+.then(res => res.json())
+.then(data => {
+  L.geoJSON(data, {
+    style: {
+      color: '#444',
+      weight: 1,
+      fillOpacity: 0
+    }
+  }).addTo(map);
+});
+
+// ================= KOLORY WOJEWÓDZTW =================
+const wojColors = {
+  dolnośląskie: "#911eb4",
+  kujawsko_pomorskie: "#42d4f4",
+  lubelskie: "#f032e6",
+  lubuskie: "#3cb44b",
+  łódzkie: "#46f0f0",
+  małopolskie: "#3cb44b",
+  mazowieckie: "#e6194b",
+  opolskie: "#bfef45",
+  podkarpackie: "#964b00",
+  podlaskie: "#469990",
+  pomorskie: "#f58231",
+  śląskie: "#ffe117",
+  świętokrzyskie: "#fabed4",
+  warmińsko_mazurskie: "#4363d8",
+  wielkopolskie: "#4363d8",
+  zachodniopomorskie: "#fabebe"
+};
+
+// ================= IKONA =================
+function createPinIcon(color) {
+  return L.divIcon({
+    className: "",
+    html: `
+      <svg width="32" height="32" viewBox="0 0 24 24">
+        <path d="M12 2C8 2 5 5.4 5 9.5C5 14.75 12 22 12 22C12 22 19 14.75 19 9.5C19 5.4 16 2 12 2Z"
+          fill="${color}" stroke="black" stroke-width="1"/>
+        <circle cx="12" cy="10" r="3" fill="white"/>
+      </svg>
+    `,
+    iconSize: [32, 32],
+    iconAnchor: [16, 32],
+popupAnchor: [0, -36]
+  });
+}
+
+// ================= PUNKTY (DODAJESZ KOLEJNE) =================
+const points = [
+{
+  lat: 51.8667,
+  lon: 20.8676,
+  name: "Kamila Wnuk",
+  city: "Grójec",
+  wojewodztwo: "mazowieckie",
+  description: "Koordynatorka ds. Integracji i organizacji posiedzeń w Radzie Młodzieżowej",
+ email: "kamilawnuk64@icloud.com",
+phone: "739-095-589",
+ facebook: "https://www.facebook.com/kamila.wnuk.96"
+}
+];
+
+// ================= MARKERY =================
+const markers = [];
+
+points.forEach(p => {
+  const color = wojColors[p.wojewodztwo] || "#000";
+
+  const marker = L.marker([p.lat, p.lon], {
+    icon: createPinIcon(color)
+  }).addTo(map);
+
+  marker.on("click", () => {
+    map.flyTo(marker.getLatLng(), 14, { duration: 2.5 });
+  });
+
+ marker.bindPopup(`
+  <div style="
+    max-width:360px;
+    font-size:13px;
+    line-height:1.4;
+    text-align:left;
+  ">
+    <h3 style="margin:0 0 6px 0; font-size:15px;">
+      ${p.name}
+    </h3>
+
+    <b>${p.city}</b> – ${p.wojewodztwo}<br>
+
+    <span style="font-style:italic; color:#555;">
+      ${p.description}
+    </span>
+
+    <div style="margin-top:8px;">
+      📧 <a href="mailto:${p.email}">${p.email}</a><br>
+      📞 <a href="tel:${p.phone}">${p.phone}</a>
+      ${p.facebook ? `<br>👨🏻‍💻 <a href="${p.facebook}" target="_blank">Facebook</a>` : ""}
+    </div>
+  </div>
+`, { maxWidth: 380 });
+
+  // ⬇⬇⬇ TO JEST KLUCZ
+  markers.push({
+    marker,
+    text: `${p.name} ${p.city} ${p.wojewodztwo}`.toLowerCase()
+  });
+});
+// ================= WYSZUKIWANIE =================
+function searchPoints() {
+  const input = document.getElementById("search").value.toLowerCase();
+  const results = document.getElementById("results");
+  results.innerHTML = "";
+
+  markers.forEach(({ marker, text }) => {
+    if (text.includes(input)) {
+      map.addLayer(marker);
+
+      const li = document.createElement("li");
+      li.className = "result-item";
+      li.textContent = marker.getPopup().getContent().replace(/<[^>]*>/g, "");
+      li.onclick = () => {
+        map.flyTo(marker.getLatLng(), 13);
+        marker.openPopup();
+      };
+      results.appendChild(li);
+    } else {
+      map.removeLayer(marker);
+    }
+  });
+
+  if (input === "") {
+    markers.forEach(({ marker }) => map.addLayer(marker));
+    results.innerHTML = "";
+  }
+}
+map.attributionControl.remove();
+</script>
+
+</body>
+</html>
